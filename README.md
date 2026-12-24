@@ -107,3 +107,7 @@ The optional GitHub Actions example is inactive here. To use it in a suitable pr
 ## Test the code
 
 Optional for developers. Run `npm ci --ignore-scripts` to install fflate for the source tests, then `npm test`. The shipped CLI bundles fflate for offline use. The full test suite is separate from the runtime.
+
+## Package and third-party notices
+
+The Print Check package is marked `UNLICENSED` in [package.json](package.json). The bundled fflate 0.8.2 library has its own [MIT license](third-party/fflate/LICENSE.txt). That notice applies to fflate only.
