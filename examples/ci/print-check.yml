@@ -1,0 +1,36 @@
+# Save as .github/workflows/print-check.yml with .github/scripts/check-slices.mjs.
+# Commit matching prints/part.stl and prints/part.gcode.3mf (or part.gcode),
+# or insert your existing export step before the last step. Use one object per plate.
+# GitHub-hosted runners see the checkout. Logs include part names and findings.
+name: Print Check
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-slices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch and verify Print Check 0.2.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 \
+            https://printcheck.nexteverything.io/releases/print-check-kit-0.2.0.zip -o kit.zip
+          echo 'b8b08180683684c14a6e1cf5c542cc02cd214155d8928602365385dd11dfb11a  kit.zip' | sha256sum --check -
+          unzip -q kit.zip
+      - name: Check sliced plates offline
+        run: |
+          node .github/scripts/check-slices.mjs --checker "$RUNNER_TEMP/print-check/bin/check.mjs" --dir ./prints

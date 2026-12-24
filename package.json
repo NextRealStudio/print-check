@@ -1,0 +1,16 @@
+{
+  "name": "nexteverything-print-check-kit",
+  "version": "0.2.0",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "fflate": "0.8.2"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
