@@ -14,6 +14,12 @@ npx --yes --ignore-scripts skills@1.12.2 add NextRealStudio/print-check --skill 
 
 With a compatible agent, ask it to check the original STL against the corresponding sliced plate before handing off files. If you already have this skill installed, use the existing copy or review the update before replacing it.
 
+## Install the local MCP server
+
+Download the [desktop bundle for v0.2.0](https://github.com/NextRealStudio/print-check/releases/download/v0.2.0/print-check-0.2.0.mcpb) or review the [release notes and checksums](https://github.com/NextRealStudio/print-check/releases/tag/v0.2.0). The bundle is unsigned. Verify its SHA-256 before installing.
+
+Use an MCPB client with Node.js 20+ support. Select a dedicated input directory and give `check_print` the STL and sliced plate filenames relative to that directory. The server reads inputs locally. Your AI client may share the report with its model provider.
+
 ## Try it without a project install
 
 In a fresh project you can try two local sample comparisons without cloning a repository. The command downloads the versioned CLI from Next Everything and runs it with Node.js 20+ and npm.

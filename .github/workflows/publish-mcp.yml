@@ -1,0 +1,47 @@
+# Manual only. Verify the pinned assets before requesting registry credentials.
+name: Publish Print Check 0.2.0 to MCP Registry
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified desktop bundle to the public registry
+        type: boolean
+        default: false
+permissions: {}
+concurrency: print-check-registry-0-2-0
+jobs:
+  publish:
+    if: github.repository == 'NextRealStudio/print-check' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch and verify the published release and publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          release=https://github.com/NextRealStudio/print-check/releases/download/v0.2.0
+          publisher=https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42
+          fetch_asset() {
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 60 "$1" -o "$2"
+          }
+          fetch_asset "$release/server.json" server.json
+          fetch_asset "$release/print-check-0.2.0.mcpb" print-check-0.2.0.mcpb
+          fetch_asset "$publisher/mcp-publisher_linux_amd64.tar.gz" publisher.tar.gz
+          sha256sum --check - <<'SUMS'
+          336eb9f11ed7a027e68196047c021e4990a18b422c6d3d52ce2aa0650f94269d  server.json
+          2c9f5bb4b42a9a58e3f10e5386782c0b2b8bde3685c3599d729dd8c760370449  print-check-0.2.0.mcpb
+          f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694  publisher.tar.gz
+          SUMS
+          tar -xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher validate server.json
+      - name: Authenticate via GitHub OIDC and publish
+        if: inputs.publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
