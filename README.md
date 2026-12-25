@@ -114,6 +114,10 @@ The optional GitHub Actions example is inactive here. To use it in a suitable pr
 
 Optional for developers. Run `npm ci --ignore-scripts` to install fflate for the source tests, then `npm test`. The shipped CLI bundles fflate for offline use. The full test suite is separate from the runtime.
 
-## Package and third-party notices
+## License
 
-The Print Check package is marked `UNLICENSED` in [package.json](package.json). The bundled fflate 0.8.2 library has its own [MIT license](third-party/fflate/LICENSE.txt). That notice applies to fflate only.
+The [MIT License](LICENSE) covers the original Print Check engine, CLI, MCP server, tests, code examples and documentation in `lib/`, `bin/`, `test/`, `examples/`, `README.md` and `SKILL.md`.
+
+The CLI bundles fflate 0.8.2, which retains its [own MIT notice](third-party/fflate/LICENSE.txt). Keep both notices when redistributing the bundled CLI.
+
+The Print Check license excludes the sample files under `public/example/`, including sliced plates and printer profiles. The published v0.2.0 archives are unchanged.
