@@ -1,6 +1,6 @@
 ---
 name: print-check
-description: Compare a single STL with its Bambu Studio G-code or sliced 3MF to find narrow ribs, pins or other isolated sections the slicer may have omitted. Run after each Bambu Studio slice or revision and before delivering print files, even when the slicer reports success.
+description: Find missing ribs, pins and ring walls in Bambu Studio G-code or sliced 3MF for one STL. Compare existing profiles or, when authorized, trial-slice copies for an A1 mini on macOS. Run after each Bambu Studio slice or revision and before delivering print files, even when the slicer reports success.
 ---
 
 # NextEverything / Print Check
@@ -31,10 +31,19 @@ Configure a local stdio server with command `node` and two arguments. Supply the
 
 Call `check_print` with paths relative to that folder, for example `{"stl":"sample.stl","gcode":"classic.gcode.3mf"}`. Use regular files without links. For a tool error, explain the input problem and retry with corrected files.
 
+## Multiple profiles and local trials
+
+- For 2–8 existing plates of the same STL, use `compare_profiles` with `{"stl":"part.stl","plates":["original.3mf","other.3mf"]}` or `node bin/print-check.mjs compare part.stl original.3mf other.3mf --json`. Keep the baseline first. Require identical scale, orientation and layer settings.
+- For one STL with permission to create fresh trial slices, use `fix_print` with `{"stl":"part.stl","printer":"a1-mini"}` if enabled, or `node bin/print-check.mjs fix part.stl --printer a1-mini --json`. Use only if factory settings for an A1 mini, 0.4 mm nozzle, 0.20 mm Standard and Bambu PLA Basic match the task. This requires the full kit on macOS with Bambu Studio, Python 3.9+ and one binary STL of 4–50,000 triangles. Preserve existing project settings and outputs. No printer commands.
+- Local trials check Classic first. Only if paths are missing do they try Arachne and Classic with Detect thin walls. Stop on uncertainty. Use `outputDirectory` and `files` to locate the new exports. The default MCP server and desktop bundle are read-only.
+- Allow six minutes for one trial. If your client times out, check for a completed report before retrying. Do not start simultaneous trials.
+- For comparison and trials, `status` describes the baseline or an inconclusive comparison. Use `profiles` for each outcome. Report any width trade-off, change in estimated time and filament. A missing width example gives no assurance of fit.
+
 ## Decide what to do next
 
 Read schemaVersion 1.0 JSON even if the command exits nonzero. Use nextAction instead of parsing English text.
 
+- review_alternative — Keep the original. Inspect the proposed variant by its one-based `recommendation.index`. Check affected layers and tolerances independently before considering a change. The original still exits 1.
 - inspect_and_reslice — Confirm the flagged region in the slicer. If a change is within scope, slice a copy with the proposed change. Run the same check again. Keep the original and report the before and after counts and any trade-off in feature width. Never change a specified tolerance or production profile without authorization.
 - continue_checks — Continue the normal workflow. This check alone does not approve a part for printing.
 - review_inputs — Stop automatic retries. Check the pairing, orientation and supported settings. Do not mark the result as passed.

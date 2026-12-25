@@ -1,6 +1,6 @@
 {
   "name": "nexteverything-print-check-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "engines": {
     "node": ">=20"
@@ -11,6 +11,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build": "node lib/build.mjs"
+  },
+  "devDependencies": {
+    "rolldown": "1.6.0"
+  },
+  "bin": {
+    "print-check": "bin/print-check.mjs"
   }
 }

@@ -1,61 +1,73 @@
-# Print Check 0.2.0 by Next Everything
+# Print Check 0.3.0 by Next Everything
 
-Beta. Compare one STL in millimeters with its corresponding Bambu Studio sliced plate. The sample toolpaths are test data for the checker only. Do not send them to a printer.
+Check whether a Bambu Studio slice kept the thin features in your STL. Compare profiles or try different wall settings on a copy. Works locally. No upload or printer commands.
 
-[Interactive examples](https://printcheck.nexteverything.io/) · [Set up an agent](https://printcheck.nexteverything.io/skills) · [Manifest](https://printcheck.nexteverything.io/agent.json) · [Input limits](SKILL.md)
+[Release files and checksums](https://github.com/NextRealStudio/print-check/releases/tag/v0.3.0) · [Agent instructions](SKILL.md) · [Interactive examples](https://printcheck.nexteverything.io/)
 
-## Install the skill from GitHub
+## Try it in under a minute
 
-From a project directory, select the client and project scope in the installer.
-
-```sh
-npx --yes --ignore-scripts skills@1.12.2 add NextRealStudio/print-check --skill print-check
-```
-
-With a compatible agent, ask it to check the original STL against the corresponding sliced plate before handing off files. If you already have this skill installed, use the existing copy or review the update before replacing it.
-
-## Install the local MCP server
-
-Download the [desktop bundle for v0.2.0](https://github.com/NextRealStudio/print-check/releases/download/v0.2.0/print-check-0.2.0.mcpb) or review the [release notes and checksums](https://github.com/NextRealStudio/print-check/releases/tag/v0.2.0). The bundle is unsigned. Verify its SHA-256 before installing.
-
-Use an MCPB client with Node.js 20+ support. Select a dedicated input directory and give `check_print` the STL and sliced plate filenames relative to that directory. The server reads inputs locally. Your AI client may share the report with its model provider.
-
-## Try it without a project install
-
-In a fresh project you can try two local sample comparisons without cloning a repository. The command downloads the versioned CLI from Next Everything and runs it with Node.js 20+ and npm.
+Use Node.js 20+ and the full kit or a checkout of this version. No package install is required. Run from the folder containing `bin/`.
 
 ```sh
-npx --yes --ignore-scripts https://printcheck.nexteverything.io/releases/print-check-0.2.0.tgz --demo
+node bin/print-check.mjs compare public/example/sample.stl public/example/classic.gcode.3mf public/example/arachne.gcode.3mf public/example/thin.gcode.3mf --json
 ```
 
-To install the skill in one project, replace `--demo` with `--install-skill` for Codex or `--install-skill claude` for Claude Code. The skill is optional. For a required check, invoke the CLI from your existing script after the slicer exits. Always keep an inconclusive result visible.
+The same part has 12 narrow ribs. Classic omits six of them across layers 7–26. Both other settings restore their paths. On the 0.16 mm rib, the reported line is about 0.383 mm with Arachne and 0.203 mm with Detect thin walls. The checker suggests inspecting the latter. Verify critical dimensions separately. Never send the diagnostic files to a printer.
 
-## Run from a clone
-
-Use Node.js 20 or later from this directory. Both the CLI and the local MCP server run offline with no package installation.
+| Command | Use when | File access |
+| --- | --- | --- |
+| `check` | You have one STL and one sliced plate | Read only |
+| `compare` | You have 2–8 exports of the same model | Read only |
+| `fix` | You want fresh trial slices from an STL for an A1 mini | Creates a new folder on macOS |
 
 ```sh
-node bin/check.mjs public/example/sample.stl public/example/classic.gcode.3mf --json
+node bin/print-check.mjs check part.stl plate.gcode.3mf --json
+node bin/print-check.mjs compare part.stl original.3mf other.3mf --json
+node bin/print-check.mjs fix part.stl --printer a1-mini --json
 ```
 
-Classic reports six missing features and exits with code 1. Substitute arachne.gcode.3mf to get zero findings and exit 0. Code 2 means invalid input or inconclusive analysis. A clear check cannot confirm the printed width or the performance of a part.
+The first plate is always the baseline. Exit 0 means no qualifying omissions in that baseline, 1 means missing paths, and 2 means invalid input or inconclusive evidence. A baseline with issues keeps exit 1 even when an alternative looks better. Always parse JSON. Older calls to `node bin/check.mjs` still work.
 
-## Use in an agent
+## How to read a comparison
 
-See SKILL.md for input, output and limitations. The local MCP server accepts JSON-RPC on stdin. Replace both example paths in your client's configuration. Restrict its inputs to a dedicated folder of regular files. It does not need write access.
+Use only matching exports of one STL in millimeters, in the same print orientation and scale. Use the same layer settings for all variants. Keep the original file first. The checker compares the layer heights and sampled section counts, including positions inferred above an early cutoff. Mismatches and inconclusive checks stop selection. Matching sampling does not establish that the operator supplied the same source STL.
+
+- `profiles` gives one-based indices, missing sections, grouped layer ranges, inferred positions, optional width evidence and slicer estimates. Time and filament changes are relative to the first export. Run `check` on a specific plate for full coordinates.
+- `review_alternative` means inspect the file at `recommendation.index`. Among alternatives with no detected omissions, comparable width examples at matching XY and model width favor the smallest reported excess. Otherwise the first clear candidate in input order is offered for inspection. This is a limited example of planned line width. Its absence cannot establish accuracy.
+- `continue_checks` means continue ordinary review. `inspect_and_reslice` means inspect the omissions before changing settings. `review_inputs` means stop automated retries and check the files. A recommendation never authorizes printing.
+
+## Try wall settings on a copy
+
+`fix` requires macOS, `/Applications/BambuStudio.app`, `sandbox-exec` and Python 3.9+ at a standard Homebrew or system location. Tested with Bambu Studio 2.8.2.61. Use one binary STL with 4–50,000 triangles, in millimeters, already in print orientation. This first adapter supports the A1 mini, 0.4 mm nozzle, 0.20 mm Standard and Bambu PLA Basic. It creates fresh factory-profile slices. It does not import the settings or edits of an existing project.
+
+The tool copies the model into a private workspace, slices with Classic and checks the result. A clear baseline ends the run. Missing paths trigger Arachne and Classic with Detect thin walls (`thin`). Each plate is checked against the same model. An uncertain result stops further attempts. The slicer runs with network access blocked. Review settings and tolerances in Bambu Studio before considering any physical trial.
+
+By default a successful run creates a fresh `print-check-*` folder beside the STL. Use `--out existing-directory` to set its parent. `files` lists plates inside `outputDirectory` in profile order. CLI output includes the absolute folder path. MCP and the saved `report.json` use only the folder name. No STL or existing export is modified. An inconclusive run does not publish trial plates.
+
+## Connect an agent
+
+Keep the entire kit including `SKILL.md` together in a project skill folder. For MCP, the unsigned [desktop bundle](https://github.com/NextRealStudio/print-check/releases/download/v0.3.0/print-check-0.3.0.mcpb) provides two read-only tools. Verify the SHA-256 before installation. Choose a dedicated folder of regular files without links. The client may share tool results with its model provider.
+
+Alternatively configure the stdio server from the full kit, using absolute paths and supplying relative filenames in calls.
 
 ```json
 {
   "mcpServers": {
     "print-check": {
       "command": "node",
-      "args": ["/path/to/print-check/bin/mcp.mjs", "/path/to/print-check/public/example"]
+      "args": ["/path/to/print-check/bin/mcp.mjs", "/path/to/inputs"]
     }
   }
 }
 ```
 
-Call check_print with {"stl":"sample.stl","gcode":"classic.gcode.3mf"}. The server returns the JSON report in structuredContent and text. This program runs locally. Your MCP client controls what information from the report it passes on to an AI service.
+- `check_print` accepts `{"stl":"part.stl","gcode":"original.3mf"}`.
+- `compare_profiles` accepts `{"stl":"part.stl","plates":["original.3mf","other.3mf"]}`.
+- For authorized local slicing, use the full kit on a compatible Mac and append `"--enable-local-fix"` after the input folder in `args`. This exposes `fix_print` with `{"stl":"part.stl","printer":"a1-mini"}`. Only enable it for a dedicated writable folder. Results are saved in a new subdirectory there.
+
+Allow about six minutes for a trial with three slices. If the server receives an MCP cancellation during slicing, the running slice may still finish in the temporary workspace. The server discards the trial and skips further slices. A client timeout alone may leave a trial running. Check the output folder before retrying.
+
+The public 0.2.0 browser, installer and older registry entry remain separate. Use the 0.3.0 release files for the new features.
 
 ## Run automatically after a successful slice
 
@@ -79,7 +91,7 @@ python3 examples/post_slice.py public/example/ring/collar.stl public/example/rin
 
 All examples are diagnostic inputs only. Never send these sample toolpaths to a printer.
 
-## Compare three profiles
+## Legacy Python comparison
 
 This example reads the same STL and three pre-sliced plates. The first is the baseline. The example returns 1 because the first plate is missing paths. Read `clearIndices` to identify the other two plates. Review line width, time, filament and any remaining tolerances.
 
@@ -108,11 +120,13 @@ Put up to 32 pairs under `prints/`. Match each `part.stl` with `part.gcode.3mf` 
 node examples/ci/check-slices.mjs --checker ./bin/check.mjs --dir ./prints
 ```
 
-The optional GitHub Actions example is inactive here. To use it in a suitable project, review and copy `examples/ci/print-check.yml` to `.github/workflows/` and `examples/ci/check-slices.mjs` to `.github/scripts/`. The workflow fetches the pinned ZIP and verifies its SHA-256. A hosted runner sees your files, and logs can contain part names and results.
+The optional GitHub Actions example is inactive here. To use it in a suitable project, review and copy `examples/ci/print-check.yml` to `.github/workflows/` and `examples/ci/check-slices.mjs` to `.github/scripts/`. This older example fetches the pinned 0.2.0 ZIP and verifies its SHA-256. For 0.3.0, use the local checker as shown above. A hosted runner sees your files, and logs can contain part names and results.
 
 ## Test the code
 
-Optional for developers. Run `npm ci --ignore-scripts` to install fflate for the source tests, then `npm test`. The shipped CLI bundles fflate for offline use. The full test suite is separate from the runtime.
+For development with Node 22.12+ or 24, run `npm ci --ignore-scripts`, `npm run build` and `npm test`. The build bundles the engine and fflate from `lib/cli.mjs` into `bin/check.mjs`. The shipped tools run offline with Node 20+ without npm.
+
+On a Mac with the local slicing prerequisites, run `PRINT_CHECK_TEST_BAMBU=1 npm test` and `PRINT_CHECK_TEST_BAMBU=1 python3 -I -B test/slice_local_test.py -v` for the optional end-to-end checks. These tests run Bambu Studio against diagnostic parts in temporary directories.
 
 ## License
 

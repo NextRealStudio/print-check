@@ -10,7 +10,10 @@ const MAX_PATHS = 1e6;
 const MAX_LAYERS = 3e3;
 const MAX_WIDTH = 2;
 const TOL = .015;
-const round = (x) => Math.round(x * 1e4) / 1e4;
+const round = (x) => {
+	const value = Math.round(x * 1e4) / 1e4;
+	return value === 0 ? 0 : value;
+};
 const requireThat = (ok, message) => {
 	if (!ok) throw new Error(message);
 };
@@ -485,7 +488,7 @@ function analyze(stlBytes, gcodeText, { offsetXY } = {}) {
 			s: 1
 		}[m[2]], 0);
 		if (mass && Number.isFinite(+mass[1])) evidence.estimatedFilamentG = +mass[1];
-		evidence.tool = "print-check/0.2.0";
+		evidence.tool = "print-check/0.3.0";
 		result.layers = layers.length;
 		const height = span(model.bounds, 2), top = layers.at(-1);
 		evidence.modelHeightMm = round(height);
@@ -513,6 +516,8 @@ function analyze(stlBytes, gcodeText, { offsetXY } = {}) {
 		let offset, previous = [];
 		const tracks = [];
 		let ledgeCount = 0;
+		const grid = [];
+		let previousZ = 0;
 		for (let i = 0; i < layers.length + extraLayers; i++) {
 			const inferred = i >= layers.length;
 			const l = inferred ? {
@@ -536,6 +541,17 @@ function analyze(stlBytes, gcodeText, { offsetXY } = {}) {
 				result.notes[0] = "XY translation to plate: " + offset.map(round).join(", ") + " mm (" + (offsetXY ? "provided" : "estimated from the first layer") + "). This check is heuristic. Use the same orientation and scale.";
 			}
 			const narrow = inferred ? sections(rings, spend).filter((r) => r.width <= 2.00001) : compare(rings, l, offset, spend);
+			const sample = [
+				round(l.z - previousZ),
+				round(l.h),
+				narrow.length
+			].join(",");
+			previousZ = l.z;
+			if (sample === grid.at(-1)?.sample) grid.at(-1).length++;
+			else grid.push({
+				sample,
+				length: 1
+			});
 			if (!inferred) coverage.comparedLayers++;
 			else evidence.inferredTop.checkedPositions = (evidence.inferredTop.checkedPositions || 0) + (narrow.length ? 1 : 0);
 			for (const section of narrow) {
@@ -557,6 +573,7 @@ function analyze(stlBytes, gcodeText, { offsetXY } = {}) {
 			for (const t of previous) if (t.fromLayer === i + 1) tracks.push(t);
 			requireThat(tracks.length <= 1e4, "Too many separate regions to compare reliably.");
 		}
+		evidence.layerGrid = grid.map((run) => run.length + ":" + run.sample).join(";");
 		if (evidence.widthExample) result.notes.push("At least one first matching path has a declared line width wider than its section. Verify dimensions independently.");
 		if (ledgeCount) result.notes.push("Sampled just below " + ledgeCount + " layer midpoint(s) coinciding with flat ledges.");
 		const findings = tracks.filter((t) => t.toLayer > t.fromLayer);
@@ -1058,7 +1075,7 @@ function getGcode(bytes, filename) {
 	if (text.includes("\0") || !/\S/.test(text)) throw new Error("G-code must be non-empty text.");
 	return text;
 }
-// bin/check.mjs
+// lib/cli.mjs
 const help = `NextEverything / Print Check
 
   node bin/check.mjs <part.stl> <plate.gcode.3mf|plate.gcode> [--json]
@@ -1157,4 +1174,4 @@ function main(args) {
 	}
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
-export { checkFiles };
+export { checkFiles, main, readInput };

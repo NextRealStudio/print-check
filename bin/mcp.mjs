@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// A single read-only MCP tool over newline-delimited JSON-RPC on stdio.
+// Read-only by default. Local slicing requires an explicit startup flag.
 import { once } from 'node:events'
 import { realpathSync, statSync } from 'node:fs'
 import { checkFiles } from './check.mjs'
+import { compareFiles } from './compare.mjs'
 
-const serverInfo = { name: 'nexteverything-print-check', version: '0.2.0' }
+const serverInfo = { name: 'nexteverything-print-check', version: '0.3.0' }
 const capabilities = { tools: {} }
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const modern = '2026-07-28'
@@ -42,12 +43,59 @@ const tool = {
   }
 }
 
-function run(args, root) {
+const comparisonSchema = {
+  type: 'object', required: ['schemaVersion','status','summary','nextAction','profiles','recommendation','warnings'],
+  properties: {
+    schemaVersion: {type:'string',enum:['1.0']},
+    status: {type:'string',enum:['clear','issues','unknown'],description:'Baseline status, or unknown if comparison failed.'},
+    summary: {type:'string'},
+    nextAction: {type:'string',enum:['continue_checks','review_alternative','inspect_and_reslice','review_inputs']},
+    profiles: {type:'array',items:{type:'object'}},
+    recommendation: {anyOf:[{type:'null'},{type:'object',properties:{
+      index:{type:'integer'},name:{type:'string'},reason:{type:'string'}
+    }}]},
+    warnings: {type:'array',items:{type:'string'}}
+  }
+}
+const compareTool = {
+  name:'compare_profiles', title:'Compare sliced profiles',
+  description:'Review 2–8 local Bambu Studio plates for one STL without reslicing. Supply baseline first, same scale, orientation and layer heights. Compare missing sections, time, filament and width examples. A recommendation needs review, never print approval.',
+  annotations:tool.annotations, outputSchema:comparisonSchema,
+  inputSchema:{type:'object',required:['stl','plates'],additionalProperties:false,properties:{
+    stl:tool.inputSchema.properties.stl,
+    plates:{type:'array',minItems:2,maxItems:8,items:{type:'string',minLength:1},
+      description:'Relative .gcode or sliced .3mf paths under the input folder. Baseline first.'}
+  }}
+}
+const fixTool = {
+  name:'fix_print', title:'Try local Bambu Studio settings on a copy',
+  description:'Only if authorized to reslice. One binary STL, 4–50,000 triangles, A1 mini 0.4 mm, PLA Basic, 0.20 mm Standard. Runs Classic, then on missing paths tries Arachne and Detect thin walls. Creates a fresh subfolder of sliced plates and report.json. Never edits the STL or sends a print. Review dimensions independently.',
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
+  inputSchema:{type:'object',required:['stl','printer'],additionalProperties:false,properties:{
+    stl:tool.inputSchema.properties.stl,printer:{type:'string',enum:['a1-mini']}
+  }},
+  outputSchema:{...comparisonSchema, properties:{...comparisonSchema.properties,
+    outputDirectory:{anyOf:[{type:'string'},{type:'null'}]}, files:{type:'array',items:{type:'string'}}
+  }}
+}
+const tools = [tool, compareTool]
+let fixFile
+
+async function run(name, args, root, signal) {
   try {
-    if (typeof args?.stl !== 'string' || typeof args.gcode !== 'string' || Object.keys(args).length !== 2) {
-      throw new Error('Provide exactly two relative file paths named stl and gcode.')
+    if (typeof args?.stl !== 'string' || !args.stl.length || Object.keys(args).length !== 2) {
+      throw new Error('Provide exactly the two required inputs.')
     }
-    const report = checkFiles(args.stl, args.gcode, root)
+    let report
+    if (name === tool.name) {
+      if (typeof args.gcode !== 'string') throw new Error('Provide one sliced plate path.')
+      report = checkFiles(args.stl, args.gcode, root)
+    } else if (name === compareTool.name) {
+      report = compareFiles(args.stl, args.plates, root)
+    } else {
+      if (!fixFile || name !== fixTool.name || args.printer !== 'a1-mini') throw new Error('Unknown printer or tool.')
+      report = await fixFile(args.stl,args.printer,{root,signal})
+    }
     return { structuredContent: report, content: [{ type: 'text', text: JSON.stringify(report) }], isError: false }
   } catch (error) {
     return { isError: true, content: [{ type: 'text', text: error.message }] }
@@ -58,13 +106,7 @@ function failure(id, code, message, data) {
   return { jsonrpc: '2.0', id, error: { code, message, data } }
 }
 
-function respond(line, root) {
-  let request
-  try {
-    request = JSON.parse(line)
-  } catch {
-    return failure(null, -32700, 'Parse error')
-  }
+async function respond(request, root, signal) {
   if (request?.jsonrpc !== '2.0' || typeof request.method !== 'string') {
     return failure(null, -32600, 'Invalid request')
   }
@@ -88,16 +130,49 @@ function respond(line, root) {
     case 'ping':
       return ok({})
     case 'tools/list':
-      return ok({ tools: [tool] })
+      return ok({ tools })
     case 'tools/call':
-      if (params?.name !== tool.name) return failure(id, -32602, 'Unknown tool')
-      return ok(run(params.arguments, root))
+      if (!tools.some(t => t.name === params?.name)) return failure(id, -32602, 'Unknown tool')
+      return ok(await run(params.name, params.arguments, root, signal))
     default:
       return failure(id, -32601, 'Method not found')
   }
 }
 
 async function serve(root) {
+  // Keep the slicer single-file, but listen for MCP cancellation while it runs.
+  const pending = new Set()
+  let tail = Promise.resolve()
+  async function enqueue(frame, tooLong) {
+    let request, error
+    if (tooLong) error = failure(null, -32600, 'Request exceeds 16384 characters')
+    else {
+      try { request = JSON.parse(frame) }
+      catch { error = failure(null, -32700, 'Parse error') }
+    }
+    if (request?.jsonrpc === '2.0' && request.id === undefined && request.method === 'notifications/cancelled') {
+      for (const job of pending) {
+        if (job.trial && job.id !== undefined && job.id === request.params?.requestId) job.control.abort()
+      }
+      return
+    }
+    const job = {
+      id:request?.id, control:new AbortController(),
+      trial:request?.method === 'tools/call' && request.params?.name === 'fix_print'
+    }
+    pending.add(job)
+    tail = tail.then(async () => {
+      const {signal} = job.control
+      try {
+        if (signal.aborted) return
+        const reply = error || await respond(request, root, signal)
+        if (reply && !signal.aborted && !process.stdout.write(JSON.stringify(reply) + '\n')) await once(process.stdout, 'drain')
+      } finally {
+        pending.delete(job)
+      }
+    })
+    if (!fixFile || pending.size >= 16) await tail
+  }
   // Keep the frame buffer bounded even if a client forgets the newline.
   let line = ''
   let oversized = false
@@ -108,21 +183,29 @@ async function serve(root) {
       if (line.length + parts[i].length > 16384) oversized = true
       if (!oversized) line += parts[i]
       if (i === parts.length - 1) continue
-      const reply = oversized ? failure(null, -32600, 'Request exceeds 16384 characters') : respond(line, root)
+      await enqueue(line, oversized)
       line = ''
       oversized = false
-      if (reply && !process.stdout.write(JSON.stringify(reply) + '\n')) await once(process.stdout, 'drain')
     }
   }
+  await tail
 }
 
 let root
 try {
-  if (process.argv.length !== 3 || !process.argv[2]) throw new Error()
+  const optIn = process.argv.length === 4 && process.argv[3] === '--enable-local-fix'
+  if ((!optIn && process.argv.length !== 3) || !process.argv[2]) throw new Error()
   root = realpathSync(process.argv[2])
   if (!statSync(root).isDirectory()) throw new Error()
+  if (optIn) {
+    const local = await import('./fix.mjs')
+    const reason = local.availability()
+    if (reason) { console.error(reason); throw new Error() }
+    fixFile = local.fixFile
+    tools.push(fixTool)
+  }
 } catch {
-  console.error('Usage: node bin/mcp.mjs <existing-input-folder>')
+  console.error('Usage: node bin/mcp.mjs <existing-input-folder> [--enable-local-fix]')
   process.exitCode = 2
   root = undefined
 }
