@@ -33,7 +33,7 @@ const call=(name,args)=>({method:'tools/call',params:{name,arguments:args}})
 const fix=call('fix_print',{stl:source,printer:'a1-mini'})
 
 test('one entry point runs check and compare and accepts no unknown fix options',()=>{
-  assert.equal(cmd('print-check',['--version']).stdout.trim(),'0.3.0')
+  assert.equal(cmd('print-check',['--version']).stdout.trim(),'0.4.0')
   const check=cmd('print-check',['check',join(fixtures,source),join(fixtures,plates[1]),'--json'])
   assert.equal(check.status,0)
   assert.deepEqual(JSON.parse(check.stdout),reports[1])

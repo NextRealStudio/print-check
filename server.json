@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.NextRealStudio/print-check",
   "title": "Print Check",
-  "description": "Find missing thin features and compare Bambu Studio G-code or sliced 3MF profiles against an STL.",
+  "description": "Find missing paths in Bambu Studio or OrcaSlicer G-code and sliced 3MF. Compare profiles to one STL.",
   "repository": {
     "url": "https://github.com/NextRealStudio/print-check",
     "source": "github"
   },
   "websiteUrl": "https://printcheck.nexteverything.io/",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/NextRealStudio/print-check/releases/download/v0.3.0/print-check-0.3.0.mcpb",
-      "fileSha256": "526495299681f56a3cdabea0fe69126a0640a79614ddfd8789633dcc1d54154b",
+      "identifier": "https://github.com/NextRealStudio/print-check/releases/download/v0.4.0/print-check-0.4.0.mcpb",
+      "fileSha256": "ae9ff36265472d469d50688013c607254c02e01cc98231fc9156cd76d8467f96",
       "transport": {
         "type": "stdio"
       }

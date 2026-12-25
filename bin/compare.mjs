@@ -6,7 +6,7 @@ import { checkFiles } from './check.mjs'
 
 const help = `Next Everything / Print Check
 Usage: node bin/compare.mjs part.stl baseline.gcode.3mf alternative.gcode [more plates...] [--json]
-Use 2 to 8 matching Bambu Studio exports in the same orientation and scale.
+Use 2 to 8 matching Bambu Studio or OrcaSlicer exports in the same orientation and scale.
 Input 1 is the baseline. Exit 0 for a clear baseline, 1 for issues even with a
 suggested alternative, 2 for an inconclusive comparison or invalid input.`
 
@@ -66,7 +66,7 @@ function compact({name, report}, index, valid) {
   const widthExample = width && quantity(width.extraMm) !== null ? width : null
   if (widthExample) warnings.push('A planned line exceeds the model width. Inspect tolerances.')
   return {
-    index:index + 1, name, status:valid ? report.status : 'unknown',
+    index:index + 1, name, slicer:evidence.slicer ?? null, status:valid ? report.status : 'unknown',
     findings:valid ? report.issues.length : null,
     recordedLayers:report?.layers ?? null, checkedLayers:report?.checkedLayers ?? null,
     inferredMissingLayers:valid ? evidence.inferredTop?.missingLayers ?? 0 : null,
@@ -113,7 +113,11 @@ export function compareReports(entries) {
   if (keys.some(key => key !== keys[0])) return inconclusive('Coverage differs. Use the same model, orientation and layer settings.', profiles, warnings)
   if (entries.length > 1 && !entries[0].report.evidence.layerGrid) warnings.push('Legacy reports lack an exact layer grid. Verify that layer heights match.')
   const [base, ...alternatives] = profiles
+  if (alternatives.some(row => row.slicer !== base.slicer)) {
+    warnings.push('Slicers differ. Check the machine and material settings. Time and filament deltas across slicers are unavailable.')
+  }
   for (const row of profiles) {
+    if (row.slicer !== base.slicer) continue
     row.secondsChange = delta(row.estimatedSeconds, base.estimatedSeconds)
     row.filamentChangeG = delta(row.estimatedFilamentG, base.estimatedFilamentG)
   }
@@ -176,6 +180,6 @@ export function main(args) {
   return {clear:0, issues:1, unknown:2}[comparison.status]
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+if (process.argv[1] && process.argv[1] !== '-' && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exitCode = main(process.argv.slice(2))
 }

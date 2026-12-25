@@ -1,8 +1,8 @@
-# Print Check 0.3.0 by Next Everything
+# Print Check 0.4.0 by Next Everything
 
-Check whether a Bambu Studio slice kept the thin features in your STL. Compare profiles or try different wall settings on a copy. Works locally. No upload or printer commands.
+Check whether a Bambu Studio or OrcaSlicer 2.5.4 export kept the thin features in your STL. Compare profiles or try different wall settings on a copy. Print Check works locally without uploading models or sending printer commands.
 
-[Release files and checksums](https://github.com/NextRealStudio/print-check/releases/tag/v0.3.0) · [Agent instructions](SKILL.md) · [Interactive examples](https://printcheck.nexteverything.io/)
+[Release files and checksums](https://github.com/NextRealStudio/print-check/releases/tag/v0.4.0) · [Agent instructions](SKILL.md) · [Interactive examples](https://printcheck.nexteverything.io/)
 
 ## Try it in under a minute
 
@@ -12,7 +12,18 @@ Use Node.js 20+ and the full kit or a checkout of this version. No package insta
 node bin/print-check.mjs compare public/example/sample.stl public/example/classic.gcode.3mf public/example/arachne.gcode.3mf public/example/thin.gcode.3mf --json
 ```
 
-The same part has 12 narrow ribs. Classic omits six of them across layers 7–26. Both other settings restore their paths. On the 0.16 mm rib, the reported line is about 0.383 mm with Arachne and 0.203 mm with Detect thin walls. The checker suggests inspecting the latter. Verify critical dimensions separately. Never send the diagnostic files to a printer.
+The bundled Bambu Studio exports show the same 12 narrow ribs. Classic omits six across layers 7–26. The other two settings restore their paths. On the 0.16 mm rib, the reported line is about 0.383 mm with Arachne and 0.203 mm with Detect thin walls. The checker suggests inspecting the latter. Verify critical dimensions separately. Never send diagnostic files to a printer.
+
+## Why check each export?
+
+On the same [12-rib part](public/example/sample.stl), Arachne kept all 12 ribs in one slicer and 11 in the other. We checked the results against extrusion movements over 20 layers. Each row used that slicer's A1 mini presets with a 0.4 mm nozzle, 0.20 mm Standard and Bambu PLA Basic. Factory settings differ. The counts apply to these exports only.
+
+| Slicer tested | Classic | Arachne | Classic with Detect thin walls |
+|---|---:|---:|---:|
+| Bambu Studio 2.8.2.61 | 6/12 | 12/12 | 12/12 |
+| OrcaSlicer 2.5.4 | 6/12 | 11/12 | 12/12 |
+
+Use your own exports for OrcaSlicer, or reproduce this comparison on a configured Mac as described below.
 
 | Command | Use when | File access |
 | --- | --- | --- |
@@ -32,21 +43,39 @@ The first plate is always the baseline. Exit 0 means no qualifying omissions in 
 
 Use only matching exports of one STL in millimeters, in the same print orientation and scale. Use the same layer settings for all variants. Keep the original file first. The checker compares the layer heights and sampled section counts, including positions inferred above an early cutoff. Mismatches and inconclusive checks stop selection. Matching sampling does not establish that the operator supplied the same source STL.
 
-- `profiles` gives one-based indices, missing sections, grouped layer ranges, inferred positions, optional width evidence and slicer estimates. Time and filament changes are relative to the first export. Run `check` on a specific plate for full coordinates.
+Supply plain UTF-8 G-code or a sliced 3MF containing exactly one G-code file. Use absolute XY, relative extrusion, planar layers, one object, no raft or vase mode. For OrcaSlicer 2.5.4, use native comments (`CHANGE_LAYER`, `Z_HEIGHT`, `LAYER_HEIGHT`, `FEATURE`), object labels, one filament and printing by layer. The tested printer is an A1 mini. Other dialects, versions and unlabeled jobs can return `unknown`. The checker reads the toolpaths from the archive and relies on you to supply the matching STL.
+
+- `profiles` gives one-based indices, slicer names, missing sections, grouped layer ranges, inferred positions, optional width evidence and slicer estimates. Time and filament changes are relative to the first export. Across different slicers those differences are null because estimates use different assumptions. Run `check` on a specific plate for full coordinates.
 - `review_alternative` means inspect the file at `recommendation.index`. Among alternatives with no detected omissions, comparable width examples at matching XY and model width favor the smallest reported excess. Otherwise the first clear candidate in input order is offered for inspection. This is a limited example of planned line width. Its absence cannot establish accuracy.
 - `continue_checks` means continue ordinary review. `inspect_and_reslice` means inspect the omissions before changing settings. `review_inputs` means stop automated retries and check the files. A recommendation never authorizes printing.
 
 ## Try wall settings on a copy
 
-`fix` requires macOS, `/Applications/BambuStudio.app`, `sandbox-exec` and Python 3.9+ at a standard Homebrew or system location. Tested with Bambu Studio 2.8.2.61. Use one binary STL with 4–50,000 triangles, in millimeters, already in print orientation. This first adapter supports the A1 mini, 0.4 mm nozzle, 0.20 mm Standard and Bambu PLA Basic. It creates fresh factory-profile slices. It does not import the settings or edits of an existing project.
+`fix` requires macOS, `sandbox-exec` and Python 3.9+ at a standard Homebrew or system location. It defaults to `/Applications/BambuStudio.app` (tested with 2.8.2.61). Use one binary STL with 4–50,000 triangles, in millimeters, already in print orientation. The supported trial settings are A1 mini, 0.4 mm nozzle, 0.20 mm Standard and Bambu PLA Basic. It creates fresh factory-profile slices. It does not import the settings or edits of an existing project.
 
-The tool copies the model into a private workspace, slices with Classic and checks the result. A clear baseline ends the run. Missing paths trigger Arachne and Classic with Detect thin walls (`thin`). Each plate is checked against the same model. An uncertain result stops further attempts. The slicer runs with network access blocked. Review settings and tolerances in Bambu Studio before considering any physical trial.
+The tool copies the model into a private workspace, slices with Classic and checks the result. A clear baseline ends the run. Missing paths trigger Arachne and Classic with Detect thin walls (`thin`). Each plate is checked against the same model. An uncertain result stops further attempts. The slicer runs with network access blocked. Review settings and tolerances in the selected slicer before considering any physical trial.
 
 By default a successful run creates a fresh `print-check-*` folder beside the STL. Use `--out existing-directory` to set its parent. `files` lists plates inside `outputDirectory` in profile order. CLI output includes the absolute folder path. MCP and the saved `report.json` use only the folder name. No STL or existing export is modified. An inconclusive run does not publish trial plates.
 
+### Optional OrcaSlicer trials
+
+Checking existing plates needs no setup. For local trials with `/Applications/OrcaSlicer.app` version [2.5.4](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.4), prepare the 16 factory JSON files once in a writable copy of the kit. Choose one method.
+
+- Offline, run `python3 -I -B bin/prepare_orca.py /path/to/OrcaSlicer-2.5.4/resources/profiles/BBL` using the upstream source tree.
+- With network access, run `python3 -I -B bin/prepare_orca.py --download`. This contacts GitHub for those [factory settings](https://github.com/OrcaSlicer/OrcaSlicer/tree/v2.5.4/resources/profiles/BBL) only. It never reads a model.
+
+Both methods verify the pinned SHA-256 values before creating `bin/orca-presets/`. They refuse to overwrite existing files. Each trial rechecks the profiles offline. Use a fresh kit for a new installation.
+
+```sh
+python3 -I -B bin/prepare_orca.py --verify
+node bin/print-check.mjs fix public/example/sample.stl --printer a1-mini --slicer orca --json
+```
+
+In the tested export the expected result is exit 1, with 6, 1 and 0 missing ribs respectively. Inspect profile 3. The 0.16 mm rib is thinner than its planned line.
+
 ## Connect an agent
 
-Keep the entire kit including `SKILL.md` together in a project skill folder. For MCP, the unsigned [desktop bundle](https://github.com/NextRealStudio/print-check/releases/download/v0.3.0/print-check-0.3.0.mcpb) provides two read-only tools. Verify the SHA-256 before installation. Choose a dedicated folder of regular files without links. The client may share tool results with its model provider.
+Keep the entire kit including `SKILL.md` together in a project skill folder. For MCP, the unsigned [desktop bundle](https://github.com/NextRealStudio/print-check/releases/download/v0.4.0/print-check-0.4.0.mcpb) provides two read-only tools. Verify the SHA-256 before installation. Choose a dedicated folder of regular files without links. The client may share tool results with its model provider.
 
 Alternatively configure the stdio server from the full kit, using absolute paths and supplying relative filenames in calls.
 
@@ -64,10 +93,11 @@ Alternatively configure the stdio server from the full kit, using absolute paths
 - `check_print` accepts `{"stl":"part.stl","gcode":"original.3mf"}`.
 - `compare_profiles` accepts `{"stl":"part.stl","plates":["original.3mf","other.3mf"]}`.
 - For authorized local slicing, use the full kit on a compatible Mac and append `"--enable-local-fix"` after the input folder in `args`. This exposes `fix_print` with `{"stl":"part.stl","printer":"a1-mini"}`. Only enable it for a dedicated writable folder. Results are saved in a new subdirectory there.
+- To fix the choice of slicer to OrcaSlicer after profile setup, append `"--enable-local-fix", "--slicer", "orca"` instead. The MCP client can see the configured slicer in the tool description. Tool calls cannot change it.
 
 Allow about six minutes for a trial with three slices. If the server receives an MCP cancellation during slicing, the running slice may still finish in the temporary workspace. The server discards the trial and skips further slices. A client timeout alone may leave a trial running. Check the output folder before retrying.
 
-The public 0.2.0 browser, installer and older registry entry remain separate. Use the 0.3.0 release files for the new features.
+The public 0.2.0 browser, installer and older registry entry remain separate. Use the 0.4.0 release files for the new features.
 
 ## Run automatically after a successful slice
 
@@ -120,13 +150,13 @@ Put up to 32 pairs under `prints/`. Match each `part.stl` with `part.gcode.3mf` 
 node examples/ci/check-slices.mjs --checker ./bin/check.mjs --dir ./prints
 ```
 
-The optional GitHub Actions example is inactive here. To use it in a suitable project, review and copy `examples/ci/print-check.yml` to `.github/workflows/` and `examples/ci/check-slices.mjs` to `.github/scripts/`. This older example fetches the pinned 0.2.0 ZIP and verifies its SHA-256. For 0.3.0, use the local checker as shown above. A hosted runner sees your files, and logs can contain part names and results.
+The optional GitHub Actions example is inactive here. To use it in a suitable project, review and copy `examples/ci/print-check.yml` to `.github/workflows/` and `examples/ci/check-slices.mjs` to `.github/scripts/`. This older example fetches the pinned 0.2.0 ZIP and verifies its SHA-256. For 0.4.0, use the local checker as shown above. A hosted runner sees your files, and logs can contain part names and results.
 
 ## Test the code
 
 For development with Node 22.12+ or 24, run `npm ci --ignore-scripts`, `npm run build` and `npm test`. The build bundles the engine and fflate from `lib/cli.mjs` into `bin/check.mjs`. The shipped tools run offline with Node 20+ without npm.
 
-On a Mac with the local slicing prerequisites, run `PRINT_CHECK_TEST_BAMBU=1 npm test` and `PRINT_CHECK_TEST_BAMBU=1 python3 -I -B test/slice_local_test.py -v` for the optional end-to-end checks. These tests run Bambu Studio against diagnostic parts in temporary directories.
+On a Mac with the local slicing prerequisites, set `PRINT_CHECK_TEST_BAMBU=1` or `PRINT_CHECK_TEST_ORCA=1` (or both) when running `npm test` and `python3 -I -B test/slice_local_test.py -v`. The optional tests run the selected slicers against diagnostic parts in temporary directories.
 
 ## License
 
@@ -134,4 +164,4 @@ The [MIT License](LICENSE) covers the original Print Check engine, CLI, MCP serv
 
 The CLI bundles fflate 0.8.2, which retains its [own MIT notice](third-party/fflate/LICENSE.txt). Keep both notices when redistributing the bundled CLI.
 
-The Print Check license excludes the sample files under `public/example/`, including sliced plates and printer profiles. The published v0.2.0 archives are unchanged.
+The Print Check license excludes the sample files under `public/example/`, including sliced plates and printer profiles. Separately installed OrcaSlicer factory presets come from the upstream project and are excluded from this kit. Earlier release archives are unchanged.

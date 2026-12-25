@@ -19,6 +19,9 @@ MODEL = (EX / "sample.stl").read_bytes()
 SPEC = importlib.util.spec_from_file_location("slice_local", SCRIPT)
 local = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(local)
+PREP_SPEC = importlib.util.spec_from_file_location("prepare_orca", ROOT / "bin/prepare_orca.py")
+setup = importlib.util.module_from_spec(PREP_SPEC)
+PREP_SPEC.loader.exec_module(setup)
 
 
 class SliceTests(unittest.TestCase):
@@ -31,6 +34,48 @@ class SliceTests(unittest.TestCase):
         for profile in local.PROFILES:
             plate = EX / (profile + ".gcode.3mf")
             self.assertTrue(local.verify_plate(plate, MODEL, profile).startswith("BambuStudio "))
+
+    def test_explicit_slicer_and_version(self):
+        with self.assertRaisesRegex(local.SliceError, "Choose bambu or orca"):
+            local.main(self.directory, "classic", "/tmp/other-slicer")
+        with self.assertRaisesRegex(local.SliceError, "slicer header"):
+            local.verify_plate(EX / "classic.gcode.3mf", MODEL, "classic", "orca")
+        with self.assertRaisesRegex(local.SliceError, "OrcaSlicer preset reference"):
+            local.resolve("machine", local.PRINTER, presets={})
+
+    def test_modified_orca_preset_does_not_install(self):
+        self.assertEqual(len(setup.MANIFEST), 16)
+        source = self.directory / "factory"
+        target = self.directory / "out"
+        changed = source / next(iter(setup.MANIFEST))
+        changed.parent.mkdir(parents=True)
+        changed.write_text("{}")
+        with patch.object(setup, "TARGET", target), patch.object(setup, "download") as fetch:
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                setup.install(source)
+            self.assertFalse(target.exists())
+            target.mkdir()
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                setup.install(source)
+            fetch.assert_not_called()
+
+    @unittest.skipUnless(os.environ.get("PRINT_CHECK_TEST_ORCA") == "1", "Requires prepared factory presets")
+    def test_installed_orca_profiles(self):
+        source = setup.TARGET
+        target = self.directory / "installed"
+        with patch.object(setup, "TARGET", target), patch.object(setup, "download") as fetch:
+            setup.install(source)
+            profiles = setup.verified_profiles()
+            self.assertEqual(len(profiles), 16)
+            machine = local.resolve("machine", local.PRINTER, presets=profiles)
+            self.assertTrue(machine["machine_start_gcode"] and machine["machine_end_gcode"])
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                setup.install(source)
+            changed = target / next(iter(setup.MANIFEST))
+            changed.write_bytes(changed.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                setup.verified_profiles()
+            fetch.assert_not_called()
 
     def test_mismatch_and_changed_mesh(self):
         plate = EX / "classic.gcode.3mf"
@@ -105,12 +150,21 @@ class SliceTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("PRINT_CHECK_TEST_BAMBU") == "1" and sys.platform == "darwin",
                          "Set PRINT_CHECK_TEST_BAMBU=1 on macOS with Bambu Studio installed")
     def test_real_slices(self):
+        self.check_slices("bambu")
+
+    @unittest.skipUnless(os.environ.get("PRINT_CHECK_TEST_ORCA") == "1" and sys.platform == "darwin",
+                         "Requires OrcaSlicer 2.5.4 and prepared factory presets on macOS")
+    def test_real_orca_slices(self):
+        self.check_slices("orca")
+
+    def check_slices(self, slicer):
         for model in (MODEL, (EX / "ring/collar.stl").read_bytes()):
             with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="print-check-") as name:
                 source = Path(name) / "part.stl"
                 source.write_bytes(model)
                 for profile in local.PROFILES:
-                    result = subprocess.run([sys.executable, "-I", "-B", SCRIPT, name, profile],
+                    args = [sys.executable, "-I", "-B", SCRIPT, name, profile]
+                    result = subprocess.run(args + (["orca"] if slicer == "orca" else []),
                                             capture_output=True, timeout=95, check=False)
                     self.assertEqual(result.returncode, 0, result.stdout)
                     report = json.loads(result.stdout)
@@ -118,7 +172,9 @@ class SliceTests(unittest.TestCase):
                     self.assertEqual(report["profile"], profile)
                     self.assertEqual(source.read_bytes(), model)
                     plate = Path(name) / (profile + ".gcode.3mf")
-                    self.assertEqual(local.verify_plate(plate, model, profile), report["generator"])
+                    self.assertEqual(local.verify_plate(plate, model, profile, slicer), report["generator"])
+                    if slicer == "orca":
+                        self.assertEqual(report["generator"], "OrcaSlicer 2.5.4")
                 self.assertEqual(len(list(Path(name).iterdir())), 4)
 
 

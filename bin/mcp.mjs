@@ -5,7 +5,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { checkFiles } from './check.mjs'
 import { compareFiles } from './compare.mjs'
 
-const serverInfo = { name: 'nexteverything-print-check', version: '0.3.0' }
+const serverInfo = { name: 'nexteverything-print-check', version: '0.4.0' }
 const capabilities = { tools: {} }
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const modern = '2026-07-28'
@@ -13,7 +13,7 @@ const supportedVersions = [modern, ...legacy]
 const tool = {
   name: 'check_print',
   title: 'NextEverything / Print Check',
-  description: 'After slicing or revising a model, compare one STL in millimeters with its single-object Bambu Studio slice. Locate narrow sections missing from extrusion paths. Supply paths relative to the configured input folder. Use nextAction. Distinguish inferred top positions from recorded layers. Check evidence.widthExample before accepting a dimensional change. A clear result covers only the checked sections.',
+  description: 'After slicing or revising a model, compare one STL in millimeters with its single-object Bambu Studio or OrcaSlicer slice. Locate narrow sections missing from extrusion paths. Supply paths relative to the configured input folder. Use nextAction. Distinguish inferred top positions from recorded layers. Check evidence.widthExample before accepting a dimensional change. A clear result covers only the checked sections.',
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   outputSchema: {
     type: 'object',
@@ -59,7 +59,7 @@ const comparisonSchema = {
 }
 const compareTool = {
   name:'compare_profiles', title:'Compare sliced profiles',
-  description:'Review 2–8 local Bambu Studio plates for one STL without reslicing. Supply baseline first, same scale, orientation and layer heights. Compare missing sections, time, filament and width examples. A recommendation needs review, never print approval.',
+  description:'Review 2–8 local Bambu Studio or OrcaSlicer plates for one STL without reslicing. Supply baseline first, same scale, orientation and layer heights. Compare missing sections, time, filament and width examples. A recommendation needs review, never print approval.',
   annotations:tool.annotations, outputSchema:comparisonSchema,
   inputSchema:{type:'object',required:['stl','plates'],additionalProperties:false,properties:{
     stl:tool.inputSchema.properties.stl,
@@ -193,19 +193,24 @@ async function serve(root) {
 
 let root
 try {
-  const optIn = process.argv.length === 4 && process.argv[3] === '--enable-local-fix'
+  const explicitSlicer = process.argv.length === 6 && process.argv[4] === '--slicer'
+  const optIn = (process.argv.length === 4 || explicitSlicer) && process.argv[3] === '--enable-local-fix'
   if ((!optIn && process.argv.length !== 3) || !process.argv[2]) throw new Error()
   root = realpathSync(process.argv[2])
   if (!statSync(root).isDirectory()) throw new Error()
   if (optIn) {
     const local = await import('./fix.mjs')
-    const reason = local.availability()
+    const slicer = explicitSlicer ? process.argv[5] : 'bambu'
+    const reason = local.availability(slicer)
     if (reason) { console.error(reason); throw new Error() }
-    fixFile = local.fixFile
+    fixFile = (file,printer,options) => local.fixFile(file,printer,{...options,slicer})
+    const app = slicer === 'orca' ? 'OrcaSlicer 2.5.4' : 'Bambu Studio'
+    fixTool.title = 'Try local ' + app + ' settings on a copy'
+    fixTool.description = 'Configured slicer is ' + app + '. ' + fixTool.description
     tools.push(fixTool)
   }
 } catch {
-  console.error('Usage: node bin/mcp.mjs <existing-input-folder> [--enable-local-fix]')
+  console.error('Usage: node bin/mcp.mjs <existing-input-folder> [--enable-local-fix [--slicer bambu|orca]]')
   process.exitCode = 2
   root = undefined
 }
