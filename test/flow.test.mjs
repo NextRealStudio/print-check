@@ -32,8 +32,19 @@ const list = {method:'tools/list'}
 const call=(name,args)=>({method:'tools/call',params:{name,arguments:args}})
 const fix=call('fix_print',{stl:source,printer:'a1-mini'})
 
+test('CLI, engine and MCP report the same package version',()=>{
+  const {version}=JSON.parse(readFileSync(join(project,'package.json'),'utf8'))
+  const lock=JSON.parse(readFileSync(join(project,'package-lock.json'),'utf8'))
+  assert.equal(lock.version,version)
+  assert.equal(lock.packages[''].version,version)
+  assert.equal(cmd('print-check',['--version']).stdout.trim(),version)
+  for (const result of reports) assert.equal(result.evidence.tool,'print-check/'+version)
+  const [init,discovery]=mcp(fixtures,[{method:'initialize'},{method:'server/discover'}])
+  assert.equal(init.result.serverInfo.version,version)
+  assert.deepEqual(discovery.result._meta['io.modelcontextprotocol/serverInfo'],init.result.serverInfo)
+})
+
 test('one entry point runs check and compare and accepts no unknown fix options',()=>{
-  assert.equal(cmd('print-check',['--version']).stdout.trim(),'0.4.0')
   const check=cmd('print-check',['check',join(fixtures,source),join(fixtures,plates[1]),'--json'])
   assert.equal(check.status,0)
   assert.deepEqual(JSON.parse(check.stdout),reports[1])

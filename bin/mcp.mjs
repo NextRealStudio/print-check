@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Read-only by default. Local slicing requires an explicit startup flag.
+// Read-only by default. Local slicing, assembly checks and fit exports are explicit opt-ins.
 import { once } from 'node:events'
 import { realpathSync, statSync } from 'node:fs'
 import { checkFiles } from './check.mjs'
 import { compareFiles } from './compare.mjs'
 
-const serverInfo = { name: 'nexteverything-print-check', version: '0.4.0' }
+const serverInfo = { name: 'nexteverything-print-check', version: '0.5.0-beta.1' }
 const capabilities = { tools: {} }
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const modern = '2026-07-28'
@@ -78,16 +78,42 @@ const fixTool = {
     outputDirectory:{anyOf:[{type:'string'},{type:'null'}]}, files:{type:'array',items:{type:'string'}}
   }}
 }
+const assemblyTool = {
+  name:'check_assembly', title:'Check assembly and motion',
+  description:'Check a local joint spec for interference and review bounded changes. Read only. By default clear covers sampled poses. Set motion.maxExtraSamples (1–256) in a linear spec to check between poses. Treat unknown as unresolved. Physical fit requires a trial.',
+  annotations:tool.annotations,
+  inputSchema:{type:'object',required:['spec'],additionalProperties:false,properties:{
+    spec:{type:'string',minLength:1,description:'Relative .json assembly spec path under the input folder. Use / between folders.'}
+  }},
+  outputSchema:{
+    type:'object',required:['schemaVersion','status','summary','nextAction','printAuthorized','physicalFit'],
+    properties:{
+      schemaVersion:{type:'string',enum:['0.1']},status:{type:'string',enum:['clear','issues','unknown']},
+      summary:{type:'string'},nextAction:{type:'string'},printAuthorized:{type:'boolean',enum:[false]},
+      physicalFit:{type:'string',enum:['not_tested']}
+    }
+  }
+}
+const exportTool = {
+  ...assemblyTool,
+  name:'generate_fit_test', title:'Generate a local fit test',
+  description:'Recheck the joint spec and export fit test files under the input folder for physical review. Use only with permission to create files. Leaves original parts untouched. Never sends a print.',
+  annotations:fixTool.annotations
+}
 const tools = [tool, compareTool]
-let fixFile
+let fixFile, assemblyFile
 
 async function run(name, args, root, signal) {
   try {
-    if (typeof args?.stl !== 'string' || !args.stl.length || Object.keys(args).length !== 2) {
-      throw new Error('Provide exactly the two required inputs.')
-    }
     let report
-    if (name === tool.name) {
+    if (assemblyFile && (name === assemblyTool.name || name === exportTool.name)) {
+      if (typeof args?.spec !== 'string' || !args.spec || Object.keys(args).length !== 1) {
+        throw new Error('Provide only a relative assembly spec path.')
+      }
+      report = await assemblyFile(args.spec,{root,signal,exportTest:name === exportTool.name})
+    } else if (typeof args?.stl !== 'string' || !args.stl.length || Object.keys(args).length !== 2) {
+      throw new Error('Provide exactly the two required inputs.')
+    } else if (name === tool.name) {
       if (typeof args.gcode !== 'string') throw new Error('Provide one sliced plate path.')
       report = checkFiles(args.stl, args.gcode, root)
     } else if (name === compareTool.name) {
@@ -140,7 +166,7 @@ async function respond(request, root, signal) {
 }
 
 async function serve(root) {
-  // Keep the slicer single-file, but listen for MCP cancellation while it runs.
+  // Serialize local jobs, but listen for MCP cancellation while they run.
   const pending = new Set()
   let tail = Promise.resolve()
   async function enqueue(frame, tooLong) {
@@ -152,13 +178,14 @@ async function serve(root) {
     }
     if (request?.jsonrpc === '2.0' && request.id === undefined && request.method === 'notifications/cancelled') {
       for (const job of pending) {
-        if (job.trial && job.id !== undefined && job.id === request.params?.requestId) job.control.abort()
+        if (job.cancellable && job.id !== undefined && job.id === request.params?.requestId) job.control.abort()
       }
       return
     }
     const job = {
       id:request?.id, control:new AbortController(),
-      trial:request?.method === 'tools/call' && request.params?.name === 'fix_print'
+      cancellable:request?.method === 'tools/call' &&
+        [fixTool.name,assemblyTool.name,exportTool.name].includes(request.params?.name)
     }
     pending.add(job)
     tail = tail.then(async () => {
@@ -171,7 +198,7 @@ async function serve(root) {
         pending.delete(job)
       }
     })
-    if (!fixFile || pending.size >= 16) await tail
+    if ((!fixFile && !assemblyFile) || pending.size >= 16) await tail
   }
   // Keep the frame buffer bounded even if a client forgets the newline.
   let line = ''
@@ -193,24 +220,34 @@ async function serve(root) {
 
 let root
 try {
-  const explicitSlicer = process.argv.length === 6 && process.argv[4] === '--slicer'
-  const optIn = (process.argv.length === 4 || explicitSlicer) && process.argv[3] === '--enable-local-fix'
-  if ((!optIn && process.argv.length !== 3) || !process.argv[2]) throw new Error()
+  const flags = process.argv.slice(3)
+  const assembly = flags.includes('--allow-assembly')
+  const exportFit = flags.includes('--allow-fit-export')
+  const local = flags.filter(arg => arg !== '--allow-assembly' && arg !== '--allow-fit-export')
+  if ((exportFit && !assembly) || flags.length !== local.length + Number(assembly) + Number(exportFit)) throw new Error()
+  const explicitSlicer = local.length === 3 && local[1] === '--slicer'
+  const optIn = (local.length === 1 || explicitSlicer) && local[0] === '--enable-local-fix'
+  if ((!optIn && local.length) || !process.argv[2]) throw new Error()
   root = realpathSync(process.argv[2])
   if (!statSync(root).isDirectory()) throw new Error()
   if (optIn) {
-    const local = await import('./fix.mjs')
-    const slicer = explicitSlicer ? process.argv[5] : 'bambu'
-    const reason = local.availability(slicer)
+    const slicerModule = await import('./fix.mjs')
+    const slicer = explicitSlicer ? local[2] : 'bambu'
+    const reason = slicerModule.availability(slicer)
     if (reason) { console.error(reason); throw new Error() }
-    fixFile = (file,printer,options) => local.fixFile(file,printer,{...options,slicer})
+    fixFile = (file,printer,options) => slicerModule.fixFile(file,printer,{...options,slicer})
     const app = slicer === 'orca' ? 'OrcaSlicer 2.5.4' : 'Bambu Studio'
     fixTool.title = 'Try local ' + app + ' settings on a copy'
     fixTool.description = 'Configured slicer is ' + app + '. ' + fixTool.description
     tools.push(fixTool)
   }
+  if (assembly) {
+    assemblyFile = (await import('./assembly.mjs')).assemblyFile
+    tools.push(assemblyTool)
+    if (exportFit) tools.push(exportTool)
+  }
 } catch {
-  console.error('Usage: node bin/mcp.mjs <existing-input-folder> [--enable-local-fix [--slicer bambu|orca]]')
+  console.error('Usage: node bin/mcp.mjs <existing-input-folder> [--enable-local-fix [--slicer bambu|orca]] [--allow-assembly [--allow-fit-export]]')
   process.exitCode = 2
   root = undefined
 }

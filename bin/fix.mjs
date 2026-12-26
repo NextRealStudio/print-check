@@ -10,7 +10,7 @@ import { compareReports } from './compare.mjs'
 
 const exec = promisify(execFile)
 const helper = fileURLToPath(new URL('./slice_local.py', import.meta.url))
-const help = `Print Check 0.4.0 · Local reslice for review
+const help = `Print Check 0.5.0-beta.1 · Local reslice for review
   node bin/fix.mjs part.stl --printer a1-mini [--slicer bambu|orca] [--out existing-directory] [--json]
 
 macOS with Python 3.9+ and Bambu Studio (default) or OrcaSlicer 2.5.4.

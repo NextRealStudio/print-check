@@ -1,12 +1,16 @@
-# Print Check 0.4.0 by Next Everything
+# Print Check 0.5.0-beta.1 · check assembly fit and sliced toolpaths
+
+Run [assembly, motion and fit tests](examples/fit/README.md) locally using a separate Python environment. Revision 0.5.0-beta.1 adds joint v1 input, optional between-pose checks for straight slides, bounded changes and fit-test exports. The MCP server keeps all these tools off by default. [Instrukcja po polsku](PILOT.md).
 
 Check whether a Bambu Studio or OrcaSlicer 2.5.4 export kept the thin features in your STL. Compare profiles or try different wall settings on a copy. Print Check works locally without uploading models or sending printer commands.
 
-[Release files and checksums](https://github.com/NextRealStudio/print-check/releases/tag/v0.4.0) · [Agent instructions](SKILL.md) · [Interactive examples](https://printcheck.nexteverything.io/)
+[Agent instructions](SKILL.md) · [Joint input schema](examples/fit/joint.schema.json) · [Downloads and SHA256SUMS](https://github.com/NextRealStudio/print-check/releases/tag/v0.5.0-beta.1)
 
-## Try it in under a minute
+For joint checks and fit-test exports download **print-check-kit-0.5.0-beta.1.zip**, verify it against SHA256SUMS and follow the [Python setup](examples/fit/README.md). The unsigned desktop bundle **print-check-0.5.0-beta.1.mcpb** contains only the two read-only slice tools. The public stable channel remains on [0.2.0](https://github.com/NextRealStudio/print-check/releases/tag/v0.2.0).
 
-Use Node.js 20+ and the full kit or a checkout of this version. No package install is required. Run from the folder containing `bin/`.
+## Try a slice check in under a minute
+
+Use Node.js 20+ and the full kit or a checkout of this version. Slice checks work without installation. Run from the folder containing `bin/`.
 
 ```sh
 node bin/print-check.mjs compare public/example/sample.stl public/example/classic.gcode.3mf public/example/arachne.gcode.3mf public/example/thin.gcode.3mf --json
@@ -30,6 +34,7 @@ Use your own exports for OrcaSlicer, or reproduce this comparison on a configure
 | `check` | You have one STL and one sliced plate | Read only |
 | `compare` | You have 2–8 exports of the same model | Read only |
 | `fix` | You want fresh trial slices from an STL for an A1 mini | Creates a new folder on macOS |
+| `assembly` | A pair of parts has a known pose, path and tolerances | Read only unless `--export` is set |
 
 ```sh
 node bin/print-check.mjs check part.stl plate.gcode.3mf --json
@@ -37,7 +42,11 @@ node bin/print-check.mjs compare part.stl original.3mf other.3mf --json
 node bin/print-check.mjs fix part.stl --printer a1-mini --json
 ```
 
-The first plate is always the baseline. Exit 0 means no qualifying omissions in that baseline, 1 means missing paths, and 2 means invalid input or inconclusive evidence. A baseline with issues keeps exit 1 even when an alternative looks better. Always parse JSON. Older calls to `node bin/check.mjs` still work.
+For slice checks, the first plate is always the baseline. Exit 0 means no qualifying omissions in that baseline, 1 means missing paths, and 2 means invalid input or inconclusive evidence. A baseline with issues keeps exit 1 even when an alternative looks better. Always parse JSON. Older calls to `node bin/check.mjs` still work.
+
+## Check a mechanical assembly
+
+Use `node bin/print-check.mjs assembly --schema` to obtain the joint v1 structural schema without Python. Pair the two original STL files with an explicit joint spec. See [setup, examples and limits](examples/fit/README.md) before running `node bin/print-check.mjs assembly --root prints/socket-demo --spec joint.json --json`. A status of `issues` still describes the original pair when an alternative passes. A clear sample check covers only those poses. Straight slides can opt into bounded path clearance via `motion.maxExtraSamples`.
 
 ## How to read a comparison
 
@@ -75,9 +84,9 @@ In the tested export the expected result is exit 1, with 6, 1 and 0 missing ribs
 
 ## Connect an agent
 
-Keep the entire kit including `SKILL.md` together in a project skill folder. For MCP, the unsigned [desktop bundle](https://github.com/NextRealStudio/print-check/releases/download/v0.4.0/print-check-0.4.0.mcpb) provides two read-only tools. Verify the SHA-256 before installation. Choose a dedicated folder of regular files without links. The client may share tool results with its model provider.
+Keep the entire kit including `SKILL.md` together in a project skill folder. Verify the archive's SHA-256 before installation. Choose a dedicated folder of regular files without links. The client may share tool results with its model provider.
 
-Alternatively configure the stdio server from the full kit, using absolute paths and supplying relative filenames in calls.
+Configure the stdio server from this kit, using absolute paths and supplying relative filenames in calls.
 
 ```json
 {
@@ -92,12 +101,13 @@ Alternatively configure the stdio server from the full kit, using absolute paths
 
 - `check_print` accepts `{"stl":"part.stl","gcode":"original.3mf"}`.
 - `compare_profiles` accepts `{"stl":"part.stl","plates":["original.3mf","other.3mf"]}`.
+- Append `"--allow-assembly"` after the input folder and set an absolute `PRINT_CHECK_PYTHON` in the server environment to enable `check_assembly`. Add `"--allow-fit-export"` only when authorized to create local files with `generate_fit_test`. Both accept `{"spec":"joint.json"}`. See [the example configuration](PILOT.md).
 - For authorized local slicing, use the full kit on a compatible Mac and append `"--enable-local-fix"` after the input folder in `args`. This exposes `fix_print` with `{"stl":"part.stl","printer":"a1-mini"}`. Only enable it for a dedicated writable folder. Results are saved in a new subdirectory there.
 - To fix the choice of slicer to OrcaSlicer after profile setup, append `"--enable-local-fix", "--slicer", "orca"` instead. The MCP client can see the configured slicer in the tool description. Tool calls cannot change it.
 
 Allow about six minutes for a trial with three slices. If the server receives an MCP cancellation during slicing, the running slice may still finish in the temporary workspace. The server discards the trial and skips further slices. A client timeout alone may leave a trial running. Check the output folder before retrying.
 
-The public 0.2.0 browser, installer and older registry entry remain separate. Use the 0.4.0 release files for the new features.
+Use the local stdio server above for assembly checks. Previous public releases and the MCP Registry entry are separate. The server.json download describes the read-only desktop bundle.
 
 ## Run automatically after a successful slice
 
@@ -150,18 +160,20 @@ Put up to 32 pairs under `prints/`. Match each `part.stl` with `part.gcode.3mf` 
 node examples/ci/check-slices.mjs --checker ./bin/check.mjs --dir ./prints
 ```
 
-The optional GitHub Actions example is inactive here. To use it in a suitable project, review and copy `examples/ci/print-check.yml` to `.github/workflows/` and `examples/ci/check-slices.mjs` to `.github/scripts/`. This older example fetches the pinned 0.2.0 ZIP and verifies its SHA-256. For 0.4.0, use the local checker as shown above. A hosted runner sees your files, and logs can contain part names and results.
+The optional GitHub Actions example in examples/ci targets the pinned 0.2.0 ZIP. For this beta use the local checker as shown above.
 
 ## Test the code
 
-For development with Node 22.12+ or 24, run `npm ci --ignore-scripts`, `npm run build` and `npm test`. The build bundles the engine and fflate from `lib/cli.mjs` into `bin/check.mjs`. The shipped tools run offline with Node 20+ without npm.
+For development with Node 22.12+ or newer, run `npm ci --ignore-scripts`, `npm run build` and `npm test`. The build bundles the engine and fflate from `lib/cli.mjs` into `bin/check.mjs`. The shipped tools run offline with Node 20+ without npm.
 
 On a Mac with the local slicing prerequisites, set `PRINT_CHECK_TEST_BAMBU=1` or `PRINT_CHECK_TEST_ORCA=1` (or both) when running `npm test` and `python3 -I -B test/slice_local_test.py -v`. The optional tests run the selected slicers against diagnostic parts in temporary directories.
 
 ## License
 
-The [MIT License](LICENSE) covers the original Print Check engine, CLI, MCP server, tests, code examples and documentation in `lib/`, `bin/`, `test/`, `examples/`, `README.md` and `SKILL.md`.
+The [MIT License](LICENSE) covers the original Print Check engine, CLI, MCP server, tests, code examples and documentation in `lib/`, `bin/`, `test/`, `examples/`, `README.md`, `PILOT.md` and `SKILL.md`.
 
 The CLI bundles fflate 0.8.2, which retains its [own MIT notice](third-party/fflate/LICENSE.txt). Keep both notices when redistributing the bundled CLI.
+
+The optional [Python environment](examples/fit/requirements.txt) is installed separately. Python packages and bundled native libraries retain their own licenses.
 
 The Print Check license excludes the sample files under `public/example/`, including sliced plates and printer profiles. Separately installed OrcaSlicer factory presets come from the upstream project and are excluded from this kit. Earlier release archives are unchanged.

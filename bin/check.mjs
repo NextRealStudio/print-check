@@ -606,7 +606,7 @@ function analyze(stlBytes, gcodeText, { offsetXY } = {}) {
 			s: 1
 		}[m[2]], 0);
 		if (mass && Number.isFinite(+mass[1])) evidence.estimatedFilamentG = +mass[1];
-		evidence.tool = "print-check/0.4.0";
+		evidence.tool = "print-check/0.5.0-beta.1";
 		result.layers = layers.length;
 		const height = span(model.bounds, 2), top = layers.at(-1);
 		evidence.modelHeightMm = round(height);

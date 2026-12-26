@@ -1,0 +1,162 @@
+{
+  "case": "Synthetic 16 mm stroke, 0.4 mm tip and rib, 0.20 mm required separation",
+  "specGenerator": "make_slide.py",
+  "printAuthorized": false,
+  "physicalFit": "not_tested",
+  "cases": {
+    "sampled": {
+      "status": "clear",
+      "nextAction": "review_clearance_and_test",
+      "baseline": {
+        "status": "clear",
+        "reason": "within_sampled_limits",
+        "samples": 5,
+        "positiveSamples": 0,
+        "belowLimitOrOverlapping": 0,
+        "firstIssue": null,
+        "maxOverlapMm3": 0.0,
+        "maxOverlapAt": null,
+        "endOverlapMm3": 0.0,
+        "endOverlapBoxesMm": [],
+        "minGapMm": 0.6,
+        "endGapMm": 6.6
+      }
+    },
+    "limited": {
+      "status": "unknown",
+      "nextAction": "review_motion",
+      "baseline": {
+        "status": "unknown",
+        "reason": "unresolved_clearance",
+        "samples": 6,
+        "positiveSamples": 0,
+        "belowLimitOrOverlapping": 0,
+        "firstIssue": null,
+        "maxOverlapMm3": 0.0,
+        "maxOverlapAt": null,
+        "endOverlapMm3": 0.0,
+        "endOverlapBoxesMm": [],
+        "minGapMm": 0.6,
+        "endGapMm": 6.6,
+        "coverage": {
+          "nominalSamples": 5,
+          "maxExtraSamples": 1,
+          "extraSamples": 1,
+          "outcome": "inconclusive",
+          "unresolvedIntervals": 1,
+          "exampleIntervalMm": [
+            [
+              -8.0,
+              0.0,
+              0.0
+            ],
+            [
+              -6.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      }
+    },
+    "crossing": {
+      "status": "issues",
+      "nextAction": "review_cad",
+      "baseline": {
+        "status": "issues",
+        "reason": "interference",
+        "samples": 7,
+        "positiveSamples": 1,
+        "belowLimitOrOverlapping": 1,
+        "firstIssue": {
+          "index": 3,
+          "offsetMm": [
+            -7.0,
+            0.0,
+            0.0
+          ],
+          "overlapMm3": 0.4,
+          "gapMm": 0.0
+        },
+        "maxOverlapMm3": 0.4,
+        "maxOverlapAt": {
+          "index": 3,
+          "offsetMm": [
+            -7.0,
+            0.0,
+            0.0
+          ]
+        },
+        "endOverlapMm3": 0.0,
+        "endOverlapBoxesMm": [],
+        "minGapMm": 0.0,
+        "endGapMm": 6.6,
+        "coverage": {
+          "nominalSamples": 5,
+          "maxExtraSamples": 8,
+          "extraSamples": 2,
+          "outcome": "sample_failed"
+        }
+      }
+    },
+    "near": {
+      "status": "issues",
+      "nextAction": "review_cad",
+      "baseline": {
+        "status": "issues",
+        "reason": "insufficient_gap",
+        "samples": 7,
+        "positiveSamples": 0,
+        "belowLimitOrOverlapping": 1,
+        "firstIssue": {
+          "index": 3,
+          "offsetMm": [
+            -7.0,
+            0.0,
+            0.0
+          ],
+          "overlapMm3": 0.0,
+          "gapMm": 0.05
+        },
+        "maxOverlapMm3": 0.0,
+        "maxOverlapAt": null,
+        "endOverlapMm3": 0.0,
+        "endOverlapBoxesMm": [],
+        "minGapMm": 0.05,
+        "endGapMm": 6.6001894,
+        "coverage": {
+          "nominalSamples": 5,
+          "maxExtraSamples": 8,
+          "extraSamples": 2,
+          "outcome": "sample_failed"
+        }
+      }
+    },
+    "clear": {
+      "status": "clear",
+      "nextAction": "review_clearance_and_test",
+      "baseline": {
+        "status": "clear",
+        "reason": "within_sampled_limits",
+        "samples": 5,
+        "positiveSamples": 0,
+        "belowLimitOrOverlapping": 0,
+        "firstIssue": null,
+        "maxOverlapMm3": 0.0,
+        "maxOverlapAt": null,
+        "endOverlapMm3": 0.0,
+        "endOverlapBoxesMm": [],
+        "minGapMm": 0.6946222,
+        "endGapMm": 6.6092738,
+        "coverage": {
+          "nominalSamples": 5,
+          "maxExtraSamples": 8,
+          "extraSamples": 0,
+          "outcome": "bounded",
+          "method": "swept_hull",
+          "lowerBoundMm": 0.35
+        }
+      }
+    }
+  }
+}

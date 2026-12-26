@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://printcheck.nexteverything.io/",
-  "version": "0.4.0",
+  "version": "0.5.0-beta.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/NextRealStudio/print-check/releases/download/v0.4.0/print-check-0.4.0.mcpb",
-      "fileSha256": "ae9ff36265472d469d50688013c607254c02e01cc98231fc9156cd76d8467f96",
+      "identifier": "https://github.com/NextRealStudio/print-check/releases/download/v0.5.0-beta.1/print-check-0.5.0-beta.1.mcpb",
+      "fileSha256": "772994ec7e5e7bbf6a936c624a15d98a0fbd9ab8b20420b963f985554dcb5ea6",
       "transport": {
         "type": "stdio"
       }

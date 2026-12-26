@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Print Check joint v1",
+  "description": "Specify a rigid pair in millimeters, final poses and motion. The worker checks file identity, geometry, motion and cross-field limits after structural validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "units", "fixed", "moving", "motion", "minGapMm", "maxEndGapMm"],
+  "properties": {
+    "version": {"const": 1},
+    "units": {"const": "mm"},
+    "fixed": {"$ref": "#/$defs/part"},
+    "moving": {"$ref": "#/$defs/part"},
+    "minGapMm": {"type": "number", "minimum": 0, "maximum": 100, "description": "Minimum allowed separation throughout the motion. Zero allows contact."},
+    "maxEndGapMm": {"type": "number", "minimum": 0, "maximum": 100, "description": "Maximum allowed nearest distance in the final pose. Must be at least minGapMm."},
+    "motion": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["type"],
+          "properties": {"type": {"const": "static"}}
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "fromMm", "intervals"],
+          "properties": {
+            "type": {"const": "linear"},
+            "fromMm": {"$ref": "#/$defs/xyz", "description": "Nonzero displacement from final position."},
+            "intervals": {"$ref": "#/$defs/steps"},
+            "maxExtraSamples": {"type": "integer", "minimum": 1, "maximum": 256, "description": "Optional adaptive check between samples. If absent only nominal poses are evaluated."}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "pivotMm", "axis", "fromDeg", "intervals"],
+          "properties": {
+            "type": {"const": "hinge"},
+            "pivotMm": {"$ref": "#/$defs/xyz"},
+            "axis": {"$ref": "#/$defs/xyz", "description": "Nonzero axis in assembly coordinates."},
+            "fromDeg": {"type": "number", "minimum": -360, "maximum": 360, "not": {"const": 0}},
+            "intervals": {"$ref": "#/$defs/steps"}
+          }
+        }
+      ]
+    },
+    "edit": {
+      "type": "object",
+      "required": ["part", "feature", "increaseByMm", "steps", "maxRemovalPct"],
+      "properties": {
+        "part": {"enum": ["fixed", "moving"]},
+        "feature": {"enum": ["slot", "top_chamfer_x"]},
+        "increaseByMm": {"type": "number", "minimum": 0.001, "maximum": 10},
+        "steps": {"type": "integer", "minimum": 1, "maximum": 24},
+        "maxRemovalPct": {"type": "number", "minimum": 0.0001, "maximum": 30}
+      },
+      "if": {"properties": {"feature": {"const": "slot"}}},
+      "then": {
+        "required": ["axis", "centerMm", "sizeMm"],
+        "properties": {
+          "axis": {"enum": ["x", "y", "z"]},
+          "centerMm": {"$ref": "#/$defs/xyz"},
+          "sizeMm": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0.01, "maximum": 5000}}
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "coupon": {
+      "type": "object", "additionalProperties": false, "required": ["marginMm"],
+      "properties": {
+        "marginMm": {"type": "array", "minItems": 3, "maxItems": 3, "description": "Each margin must exceed maxEndGapMm plus 0.01.", "items": {"type": "number", "minimum": 0.01, "maximum": 500}}
+      }
+    }
+  },
+  "$defs": {
+    "part": {
+      "type": "object", "additionalProperties": false, "required": ["stl", "sha256", "translateMm"],
+      "properties": {
+        "stl": {"type": "string", "maxLength": 500, "pattern": "^(?!\\.\\.?/)(?!.*\\/\\.\\.?/)(?:[^/\\\\:\\u0000]+/)*[^/\\\\:\\u0000]*\\.[sS][tT][lL]$", "description": "Relative path under the spec folder. Use / between folders and no links."},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64},
+        "translateMm": {"$ref": "#/$defs/xyz"},
+        "rotateDeg": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -360, "maximum": 360}, "description": "Global X, Y, Z rotations around STL origin before translation."}
+      }
+    },
+    "steps": {"type": "integer", "minimum": 1, "maximum": 180},
+    "xyz": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -5000, "maximum": 5000}}
+  }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Internal 0.4.0 helper. Run from the local CLI with one private copy of a binary STL."""
+"""Internal 0.5.0-beta.1 helper. Run from the local CLI with one private copy of a binary STL."""
 import json
 import math
 import os
